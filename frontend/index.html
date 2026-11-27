@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>HealthVoice AI</title>
+
+<style>
+* {
+    box-sizing: border-box;
+}
+
+body {
+    margin: 0;
+    font-family: Arial, sans-serif;
+    background: #eef8f5;
+    color: #173b35;
+}
+
+header {
+    background: #087f70;
+    color: white;
+    padding: 22px;
+    text-align: center;
+}
+
+.container {
+    max-width: 650px;
+    margin: 30px auto;
+    padding: 20px;
+}
+
+.card {
+    background: white;
+    padding: 25px;
+    border-radius: 18px;
+    box-shadow: 0 4px 15px #0001;
+}
+
+h2 {
+    text-align: center;
+}
+
+select, input, button {
+    width: 100%;
+    padding: 13px;
+    margin-top: 12px;
+    border-radius: 9px;
+    border: 1px solid #ccc;
+    font-size: 16px;
+}
+
+button {
+    background: #087f70;
+    color: white;
+    border: none;
+    cursor: pointer;
+}
+
+button:hover {
+    background: #056457;
+}
+
+.mic {
+    font-size: 55px;
+    text-align: center;
+    margin: 20px;
+}
+
+#answer {
+    background: #e7f6f1;
+    padding: 15px;
+    margin-top: 20px;
+    border-radius: 10px;
+    min-height: 60px;
+}
+
+.note {
+    font-size: 13px;
+    color: #666;
+    margin-top: 20px;
+}
+</style>
+</head>
+
+<body>
+
+<header>
+    <h1>💚 HealthVoice AI</h1>
+    <p>Your Voice-First Healthcare Assistant</p>
+</header>
+
+<div class="container">
+<div class="card">
+
+<h2>How can I help you today?</h2>
+
+<label for="language">Choose your language</label>
+
+<select id="language">
+    <option value="en-IN">English</option>
+    <option value="te-IN">Telugu</option>
+    <option value="hi-IN">Hindi</option>
+    <option value="ta-IN">Tamil</option>
+    <option value="kn-IN">Kannada</option>
+</select>
+
+<div class="mic">🎤</div>
+
+<button onclick="startListening()">
+    Start Speaking
+</button>
+
+<input id="question"
+       type="text"
+       placeholder="Or type your health question">
+
+<button onclick="askQuestion()">
+    Ask HealthVoice AI
+</button>
+
+<div id="answer">
+    Your answer will appear here.
+</div>
+
+<p class="note">
+    This prototype provides general health information,
+    not a medical diagnosis. Consult a qualified
+    healthcare professional for medical advice.
+</p>
+
+</div>
+</div>
+
+<script>
+function startListening() {
+    const SpeechRecognition =
+        window.SpeechRecognition ||
+        window.webkitSpeechRecognition;
+
+    if (!SpeechRecognition) {
+        document.getElementById("answer").innerText =
+            "Voice recognition is not supported in this browser. Please type your question.";
+        return;
+    }
+
+    const recognition = new SpeechRecognition();
+
+    recognition.lang =
+        document.getElementById("language").value;
+
+    recognition.onresult = function(event) {
+        document.getElementById("question").value =
+            event.results[0][0].transcript;
+
+        askQuestion();
+    };
+
+    recognition.onerror = function() {
+        document.getElementById("answer").innerText =
+            "Could not recognize speech. Please try again.";
+    };
+
+    recognition.start();
+}
+
+async function askQuestion() {
+    const question =
+        document.getElementById("question").value.trim();
+
+    if (!question) {
+        document.getElementById("answer").innerText =
+            "Please enter or speak a question.";
+        return;
+    }
+
+    document.getElementById("answer").innerText =
+        "Please wait...";
+
+    try {
+        const response = await fetch("/api/ask", {
+            method: "POST",
+            headers: {
+                "Content-Type": "application/json"
+            },
+            body: JSON.stringify({question})
+        });
+
+        const data = await response.json();
+
+        document.getElementById("answer").innerText =
+            data.answer || data.error;
+
+        const speech = new SpeechSynthesisUtterance(
+            data.answer || "Please try again."
+        );
+
+        speech.lang =
+            document.getElementById("language").value;
+
+        window.speechSynthesis.speak(speech);
+
+    } catch (error) {
+        document.getElementById("answer").innerText =
+            "Unable to connect. Please try again.";
+    }
+}
+</script>
+
+</body>
+</html>
