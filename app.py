@@ -1,5 +1,4 @@
 
-
 import os
 
 from flask import Flask, request, jsonify, send_from_directory
@@ -25,11 +24,11 @@ HEALTH_INFO = {
 }
 
 
-def get_openai_client():
+def get_client():
     api_key = os.getenv("OPENAI_API_KEY")
 
     if not api_key:
-        raise ValueError("OpenAI API key is missing.")
+        raise ValueError("OpenAI API key is missing")
 
     return OpenAI(api_key=api_key)
 
@@ -50,53 +49,43 @@ def health():
 # HEALTH AI ASSISTANT
 @app.route("/api/ask", methods=["POST"])
 def ask():
-    data = request.get_json(silent=True) or {}
 
+    data = request.get_json(silent=True) or {}
     question = data.get("question", "")
 
-    if not isinstance(question, str):
+    if not isinstance(question, str) or not question.strip():
         return jsonify({
             "answer": "Please enter a valid question."
         }), 400
 
     question = question.strip()
 
-    if not question:
-        return jsonify({
-            "answer": "Please ask a health-related question."
-        }), 400
-
     if len(question) > 2000:
         return jsonify({
-            "answer": "Please keep your question under 2000 characters."
+            "answer": "Question must be under 2000 characters."
         }), 400
 
     try:
-        client = get_openai_client()
+        client = get_client()
 
         response = client.responses.create(
             model=os.getenv("OPENAI_MODEL", "gpt-4.1-mini"),
-
             instructions="""
-            You are HealthVoice AI, a friendly healthcare
-            information assistant.
+            You are HealthVoice AI.
 
-            Understand and respond in the same language
-            as the user's question, including Telugu and English.
+            Respond in the same language as the user,
+            including English and Telugu.
 
-            Provide clear, simple and helpful general health
-            information.
+            Give simple general health information.
 
             Do not diagnose diseases or prescribe medicines.
-            Do not recommend medication dosages or treatment plans.
-            Do not claim to replace a qualified doctor.
+            Do not recommend medication dosages.
+            Do not replace a qualified doctor.
 
-            For serious or emergency symptoms, advise the
-            user to seek immediate professional medical help.
+            For emergencies, advise immediate professional help.
 
-            Keep answers understandable and concise.
+            Keep answers short and understandable.
             """,
-
             input=question,
             max_output_tokens=350
         )
@@ -113,61 +102,51 @@ def ask():
         }), 503
 
     except Exception:
-        app.logger.exception("AI request failed")
+        app.logger.exception("Health AI error")
 
         return jsonify({
-            "answer": "Sorry, the AI service is temporarily unavailable. Please try again later."
+            "answer": "AI service is temporarily unavailable."
         }), 502
 
 
 # TEXT TRANSLATION
 @app.route("/api/translate", methods=["POST"])
 def translate():
+
     data = request.get_json(silent=True) or {}
 
     text = data.get("text", "")
     target_language = data.get("target_language", "Telugu")
 
-    if not isinstance(text, str):
+    if not isinstance(text, str) or not text.strip():
         return jsonify({
-            "error": "Please enter valid text."
+            "error": "Please enter text."
         }), 400
 
     text = text.strip()
 
-    if not text:
-        return jsonify({
-            "error": "Please enter text to translate."
-        }), 400
-
     if len(text) > 2000:
         return jsonify({
-            "error": "Please keep the text under 2000 characters."
+            "error": "Text must be under 2000 characters."
         }), 400
 
-    allowed_languages = ["English", "Telugu"]
-
-    if target_language not in allowed_languages:
+    if target_language not in ["English", "Telugu"]:
         return jsonify({
             "error": "Choose English or Telugu."
         }), 400
 
     try:
-        client = get_openai_client()
+        client = get_client()
 
         response = client.responses.create(
             model=os.getenv("OPENAI_MODEL", "gpt-4.1-mini"),
-
             instructions=f"""
-            Translate the supplied text into {target_language}.
-
+            Translate the provided text into {target_language}.
             Preserve the original meaning.
-            Use simple, natural and understandable language.
-            Preserve important medical terminology accurately.
-            Do not add extra medical advice.
-            Return only the translated text.
+            Use natural, simple language.
+            Preserve medical terminology accurately.
+            Return only the translation.
             """,
-
             input=text,
             max_output_tokens=500
         )
@@ -175,8 +154,7 @@ def translate():
         return jsonify({
             "original_text": text,
             "translated_text": response.output_text.strip(),
-            "target_language": target_language,
-            "assistant": "HealthVoice AI"
+            "target_language": target_language
         })
 
     except ValueError:
@@ -185,14 +163,14 @@ def translate():
         }), 503
 
     except Exception:
-        app.logger.exception("Translation failed")
+        app.logger.exception("Translation error")
 
         return jsonify({
-            "error": "Translation service is temporarily unavailable."
+            "error": "Translation service is unavailable."
         }), 502
 
 
-# AVAILABLE HEALTH TOPICS
+# HEALTH TOPICS
 @app.route("/api/topics")
 def topics():
     return jsonify({
@@ -200,7 +178,7 @@ def topics():
     })
 
 
-# 404 ERROR
+# ERROR HANDLERS
 @app.errorhandler(404)
 def not_found(error):
     return jsonify({
@@ -208,7 +186,6 @@ def not_found(error):
     }), 404
 
 
-# 500 ERROR
 @app.errorhandler(500)
 def server_error(error):
     return jsonify({
