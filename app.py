@@ -1,3 +1,5 @@
+
+
 import os
 
 from flask import Flask, request, jsonify, send_from_directory
@@ -23,6 +25,15 @@ HEALTH_INFO = {
 }
 
 
+def get_openai_client():
+    api_key = os.getenv("OPENAI_API_KEY")
+
+    if not api_key:
+        raise ValueError("OpenAI API key is missing.")
+
+    return OpenAI(api_key=api_key)
+
+
 @app.route("/")
 def home():
     return send_from_directory("frontend", "index.html")
@@ -36,6 +47,7 @@ def health():
     })
 
 
+# HEALTH AI ASSISTANT
 @app.route("/api/ask", methods=["POST"])
 def ask():
     data = request.get_json(silent=True) or {}
@@ -59,15 +71,8 @@ def ask():
             "answer": "Please keep your question under 2000 characters."
         }), 400
 
-    api_key = os.getenv("OPENAI_API_KEY")
-
-    if not api_key:
-        return jsonify({
-            "answer": "AI service is not configured. Please contact the administrator."
-        }), 503
-
     try:
-        client = OpenAI(api_key=api_key)
+        client = get_openai_client()
 
         response = client.responses.create(
             model=os.getenv("OPENAI_MODEL", "gpt-4.1-mini"),
@@ -96,13 +101,16 @@ def ask():
             max_output_tokens=350
         )
 
-        answer = response.output_text.strip()
-
         return jsonify({
             "question": question,
-            "answer": answer,
+            "answer": response.output_text.strip(),
             "assistant": "HealthVoice AI"
         })
+
+    except ValueError:
+        return jsonify({
+            "answer": "AI service is not configured."
+        }), 503
 
     except Exception:
         app.logger.exception("AI request failed")
@@ -112,6 +120,79 @@ def ask():
         }), 502
 
 
+# TEXT TRANSLATION
+@app.route("/api/translate", methods=["POST"])
+def translate():
+    data = request.get_json(silent=True) or {}
+
+    text = data.get("text", "")
+    target_language = data.get("target_language", "Telugu")
+
+    if not isinstance(text, str):
+        return jsonify({
+            "error": "Please enter valid text."
+        }), 400
+
+    text = text.strip()
+
+    if not text:
+        return jsonify({
+            "error": "Please enter text to translate."
+        }), 400
+
+    if len(text) > 2000:
+        return jsonify({
+            "error": "Please keep the text under 2000 characters."
+        }), 400
+
+    allowed_languages = ["English", "Telugu"]
+
+    if target_language not in allowed_languages:
+        return jsonify({
+            "error": "Choose English or Telugu."
+        }), 400
+
+    try:
+        client = get_openai_client()
+
+        response = client.responses.create(
+            model=os.getenv("OPENAI_MODEL", "gpt-4.1-mini"),
+
+            instructions=f"""
+            Translate the supplied text into {target_language}.
+
+            Preserve the original meaning.
+            Use simple, natural and understandable language.
+            Preserve important medical terminology accurately.
+            Do not add extra medical advice.
+            Return only the translated text.
+            """,
+
+            input=text,
+            max_output_tokens=500
+        )
+
+        return jsonify({
+            "original_text": text,
+            "translated_text": response.output_text.strip(),
+            "target_language": target_language,
+            "assistant": "HealthVoice AI"
+        })
+
+    except ValueError:
+        return jsonify({
+            "error": "Translation service is not configured."
+        }), 503
+
+    except Exception:
+        app.logger.exception("Translation failed")
+
+        return jsonify({
+            "error": "Translation service is temporarily unavailable."
+        }), 502
+
+
+# AVAILABLE HEALTH TOPICS
 @app.route("/api/topics")
 def topics():
     return jsonify({
@@ -119,6 +200,7 @@ def topics():
     })
 
 
+# 404 ERROR
 @app.errorhandler(404)
 def not_found(error):
     return jsonify({
@@ -126,6 +208,7 @@ def not_found(error):
     }), 404
 
 
+# 500 ERROR
 @app.errorhandler(500)
 def server_error(error):
     return jsonify({
